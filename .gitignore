@@ -1,6 +1,37 @@
+
+# Environment secrets
+.env*
+!.env.example
+
+# Node
 node_modules/
-.next/
-.env.local
-.env
+dist/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Python tooling
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Deployment
+.vercel/
+
+# Logs
 *.log
+
+# Operating system
 .DS_Store
+
+# Editors
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.sw?
