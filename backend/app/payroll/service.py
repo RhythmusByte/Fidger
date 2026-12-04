@@ -1,8 +1,8 @@
 from bson import ObjectId
+from pymongo.asynchronous.client_session import AsyncClientSession
 from pymongo.asynchronous.database import AsyncDatabase
 
 from app.ledger.service import post_transaction
-
 
 ATTENDANCE_MULTIPLIERS = {
     "present": 100,
@@ -19,6 +19,7 @@ async def record_salary_earning(
     work_date: str,
     daily_wage_paise: int,
     attendance_status: str,
+    session: AsyncClientSession | None = None,
 ) -> ObjectId | None:
     """Calculate and post salary earned for one attendance record."""
 
@@ -37,10 +38,10 @@ async def record_salary_earning(
     accounts = database["ledger_accounts"]
 
     salary_receivable = await accounts.find_one(
-        {"code": "ASSET:SALARY_RECEIVABLE", "is_active": True}
+        {"code": "ASSET:SALARY_RECEIVABLE", "is_active": True}, session=session
     )
     salary_income = await accounts.find_one(
-        {"code": "INCOME:SALARY", "is_active": True}
+        {"code": "INCOME:SALARY", "is_active": True}, session=session
     )
 
     if salary_receivable is None or salary_income is None:
@@ -67,4 +68,5 @@ async def record_salary_earning(
                 "credit_paise": earned_paise,
             },
         ],
+        session=session,
     )

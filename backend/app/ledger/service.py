@@ -2,6 +2,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 
 from bson import ObjectId
+from pymongo.asynchronous.client_session import AsyncClientSession
 from pymongo.asynchronous.database import AsyncDatabase
 from pymongo.errors import DuplicateKeyError
 
@@ -16,6 +17,7 @@ async def post_transaction(
     source: dict[str, str],
     entries: list[dict[str, Any]],
     idempotency_key: str,
+    session: AsyncClientSession | None = None,
 ) -> ObjectId:
     """Validate and persist an immutable, balanced ledger transaction."""
 
@@ -74,7 +76,9 @@ async def post_transaction(
         "created_at": datetime.now(UTC),
     }
 
-    existing = await database["ledger_transactions"].find_one({"idempotency_key": idempotency_key})
+    existing = await database["ledger_transactions"].find_one(
+        {"idempotency_key": idempotency_key}, session=session
+    )
 
     if existing is not None:
         if any(
@@ -90,9 +94,12 @@ async def post_transaction(
         return existing["_id"]
 
     try:
-        result = await database["ledger_transactions"].insert_one(transaction)
+        result = await database["ledger_transactions"].insert_one(transaction, session=session)
         return result.inserted_id
     except DuplicateKeyError:
+        if session is not None:
+            raise
+
         # Another request may have posted the same key concurrently.
         existing = await database["ledger_transactions"].find_one(
             {"idempotency_key": idempotency_key}

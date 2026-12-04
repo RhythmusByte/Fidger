@@ -1,10 +1,10 @@
 from datetime import UTC, datetime
 
 from pymongo import ASCENDING
+from pymongo.asynchronous.client_session import AsyncClientSession
 from pymongo.asynchronous.database import AsyncDatabase
 
 from app.payroll.service import record_salary_earning
-
 
 ATTENDANCE_STATUSES = {"present", "half_day", "leave", "absent"}
 
@@ -31,31 +31,40 @@ async def record_attendance(
     if type(daily_wage_paise) is not int or daily_wage_paise <= 0:
         raise ValueError("Daily wage must be a positive integer in paise")
 
-    existing = await database["attendance_records"].find_one(
-        {"work_date": work_date}
-    )
-    if existing:
-        raise ValueError("Attendance already exists for this date")
+    async def create_records(session: AsyncClientSession) -> dict:
+        existing = await database["attendance_records"].find_one(
+            {"work_date": work_date},
+            session=session,
+        )
+        if existing:
+            raise ValueError("Attendance already exists for this date")
 
-    now = datetime.now(UTC)
-    record = {
-        "work_date": work_date,
-        "status": status,
-        "daily_wage_paise": daily_wage_paise,
-        "notes": notes,
-        "created_at": now,
-        "updated_at": now,
-    }
+        now = datetime.now(UTC)
+        record = {
+            "work_date": work_date,
+            "status": status,
+            "daily_wage_paise": daily_wage_paise,
+            "notes": notes,
+            "created_at": now,
+            "updated_at": now,
+        }
 
-    result = await database["attendance_records"].insert_one(record)
-    record["_id"] = result.inserted_id
+        result = await database["attendance_records"].insert_one(
+            record,
+            session=session,
+        )
+        record["_id"] = result.inserted_id
 
-    await record_salary_earning(
-        database,
-        attendance_record_id=result.inserted_id,
-        work_date=work_date,
-        daily_wage_paise=daily_wage_paise,
-        attendance_status=status,
-    )
+        await record_salary_earning(
+            database,
+            attendance_record_id=result.inserted_id,
+            work_date=work_date,
+            daily_wage_paise=daily_wage_paise,
+            attendance_status=status,
+            session=session,
+        )
 
-    return record
+        return record
+
+    async with database.client.start_session() as session:
+        return await session.with_transaction(create_records)
